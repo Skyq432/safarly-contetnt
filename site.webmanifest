@@ -1,0 +1,11 @@
+{
+  "name": "Safarly Content Approval",
+  "short_name": "Safarly",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#F5F7F8",
+  "theme_color": "#162F40",
+  "icons": [
+    {"src":"assets/safarly-mark.png","sizes":"512x512","type":"image/png"}
+  ]
+}
