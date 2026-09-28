@@ -510,6 +510,80 @@
             display: block;
         }
 
+        /* --- UX refinements --- */
+        .toolbar { justify-content: flex-end; }
+        .toolbar-actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+
+        .toast {
+            position: fixed;
+            left: 50%;
+            bottom: max(20px, env(safe-area-inset-bottom));
+            transform: translate(-50%, 20px);
+            max-width: min(92vw, 480px);
+            background: var(--brand-blue);
+            color: var(--white);
+            font-size: 0.85rem;
+            font-weight: 600;
+            text-align: center;
+            padding: 12px 20px;
+            border-radius: 12px;
+            box-shadow: 0 10px 25px -5px rgba(22, 47, 64, 0.35);
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.2s, transform 0.2s;
+            z-index: 3000;
+        }
+        .toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+        .post-card.is-placeholder { opacity: 0.75; box-shadow: none; }
+        .post-card.is-placeholder .media-box { aspect-ratio: auto; height: 96px; cursor: default; }
+        .placeholder-note { font-size: 0.8rem; color: var(--text-muted); }
+
+        .caption { cursor: pointer; }
+
+        .screen-header {
+            position: sticky;
+            top: 0;
+            z-index: 1;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            background: var(--white);
+            padding: 24px 0 12px;
+            margin-bottom: 8px;
+        }
+        .screen-x {
+            flex: 0 0 auto;
+            width: 36px;
+            height: 36px;
+            border-radius: 50%;
+            border: none;
+            background: #f1f5f9;
+            color: var(--text-muted);
+            font-size: 1rem;
+            cursor: pointer;
+        }
+        .screen-x:hover { background: #e2e8f0; color: var(--text-main); }
+        .status-pill { margin: 0 0 10px; }
+        .rejection-note { margin: 0 0 12px; }
+        .btn-approved { background: #ecfdf5; color: #047857; border: 1px solid #a7f3d0; }
+        .btn-approved:disabled { opacity: 1; filter: none; cursor: default; }
+
+        /* Touch screens have no hover, so keep media controls visible */
+        @media (hover: none) {
+            .media-actions, .carousel-nav { opacity: 1; }
+        }
+
+        @media (max-width: 600px) {
+            .container { padding: 16px; }
+            .app-bar { padding: 18px; }
+            .brand img { height: 48px; width: 48px; }
+            .toolbar-actions { width: 100%; }
+            .toolbar-actions .btn { flex: 1 1 auto; }
+            .content-grid { grid-template-columns: 1fr; }
+        }
+
         .hidden { display: none !important; }
 
         .main-footer {
@@ -539,7 +613,8 @@
         }
         .footer-link:hover { background: var(--brand-orange); border-color: var(--brand-orange); transform: translateY(-2px); }
         .footer-bottom { border-top: 1px solid rgba(255, 255, 255, 0.1); padding-top: 24px; font-size: 0.75rem; opacity: 0.6; margin-top: 24px; }
-    </style>
+    
+</style>
 </head>
 <body>
 
@@ -563,8 +638,8 @@
     <!-- Stats Summary -->
     <div class="dashboard-stats">
         <div class="stat-card"><span id="approved-count" style="color: var(--success);">0</span><div class="stat-label">Approved</div></div>
-        <div class="stat-card"><span id="pending-count" style="color: var(--warning);">0</span><div class="stat-label">Pending</div></div>
-        <div class="stat-card"><span id="rejected-count" style="color: var(--danger);">0</span><div class="stat-label">Rejected</div></div>
+        <div class="stat-card"><span id="pending-count" style="color: var(--warning);">0</span><div class="stat-label">To Review</div></div>
+        <div class="stat-card"><span id="rejected-count" style="color: var(--danger);">0</span><div class="stat-label">Edits Requested</div></div>
         <div class="stat-card"><span id="progressPct">0%</span><div class="stat-label">Progress</div></div>
     </div>
     <div class="progress-container">
@@ -573,8 +648,7 @@
 
     <!-- Quick Actions -->
     <div class="toolbar">
-        <div id="notice" style="font-size: 0.8rem; font-weight: 600; color: var(--brand-blue); min-height: 1.2rem;"></div>
-        <div style="display: flex; gap: 8px;">
+        <div class="toolbar-actions">
             <button class="btn btn-ghost-dark" onclick="viewAllCaptions()" title="View all captions">📋 Captions</button>
             <button class="btn btn-primary" onclick="bulkApprove()">✓ Approve Week</button>
             <button class="btn btn-danger-light" onclick="bulkReject()">✗ Request Week Edits</button>
@@ -612,13 +686,18 @@
     </footer>
 </div>
 
+<div id="notice" class="toast" role="status" aria-live="polite"></div>
+
 <!-- Modal Screen -->
-<div id="screen" class="hidden" style="position:fixed; inset:0; background:rgba(0,0,0,0.6); z-index:1000; display:flex; align-items:center; justify-content:center; padding:20px; backdrop-filter: blur(4px);">
-    <div style="background:var(--white); padding:32px; border-radius:24px; max-width:600px; width:100%; max-height: 85vh; overflow-y: auto;">
-        <h2 id="screen-title" style="margin-bottom: 8px; color: var(--brand-blue);">Notice</h2>
+<div id="screen" class="hidden" onclick="if (event.target === this) closeScreen()" style="position:fixed; inset:0; background:rgba(0,0,0,0.6); z-index:1000; display:flex; align-items:center; justify-content:center; padding:20px; backdrop-filter: blur(4px);">
+    <div style="background:var(--white); padding:0 32px 32px; border-radius:24px; max-width:600px; width:100%; max-height: 85vh; overflow-y: auto;">
+        <div class="screen-header">
+            <h2 id="screen-title" style="color: var(--brand-blue);">Notice</h2>
+            <button class="screen-x" onclick="closeScreen()" title="Close" aria-label="Close">✕</button>
+        </div>
         <div id="screen-body" style="margin-bottom: 24px;"></div>
         <div id="screen-actions" style="display: flex; gap: 8px;">
-            <button id="screen-close-btn" class="btn btn-primary" style="width: 100%;" onclick="closeScreen()">Close</button>
+            <button id="screen-close-btn" class="btn btn-ghost-dark" style="width: 100%;" onclick="closeScreen()">Close</button>
         </div>
     </div>
 </div>
@@ -636,9 +715,9 @@
    SAFARLY PUBLIC CONTENT APPROVAL PORTAL
    No login is required. Anyone with the link can review.
    ========================================================= */
-const SUPABASE_URL = 'https://xasdfryqfslzovwufqgi.supabase.co';
-const SUPABASE_KEY = 'sb_publishable_ap2hYS3yuHCxTYME3PTjhA_NDAIiGYU';
-const DEFAULT_BRAND_SLUG = 'safarly';
+const SUPABASE_URL = 'https://ibuhhjndmpeysevemrxr.supabase.co';
+const SUPABASE_KEY = 'sb_publishable_iKK4xUDUKsDL9SrKOnBprw_eoZ4tI93';
+const DEFAULT_BRAND_SLUG = 'safarly'; // MULTI_POST_PER_DAY_V1
 const LOCAL_LOGO = './safarly-logo.png';
 
 let db = null;
@@ -651,6 +730,16 @@ let carouselIntervals = {};
 const ICON_EXPAND = `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>`;
 const ICON_COPY = `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="8" height="4" x="8" y="2" rx="1" ry="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/></svg>`;
 const ICON_DL = `<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>`;
+
+const STATUS_LABELS = {
+    pending: 'Awaiting your review',
+    approved: 'Approved',
+    rejected: 'Edits requested'
+};
+
+function isAwaitingReview(item) {
+    return ['pending', 'pending_review', 'drafting'].includes(String(item.status || '').toLowerCase());
+}
 
 function escapeHTML(value = '') {
     return String(value).replace(/[&<>'"]/g, ch => ({
@@ -725,7 +814,7 @@ async function loadWeekData() {
 
     try {
         const { data: slots, error } = await db.from('post_slots')
-            .select(`id, scheduled_date, current_status, post_versions:post_versions!post_versions_slot_id_fkey(id, version_number, caption, is_approved, media_assets(file_url, media_type, order_index))`)
+            .select(`id, scheduled_date, current_status, slot_order, post_versions(id, version_number, caption, is_approved, media_assets(file_url, media_type, order_index), comments(*))`)
             .eq('brand_id', currentBrand.id)
             .gte('scheduled_date', formatLocalDate(start))
             .lt('scheduled_date', formatLocalDate(end))
@@ -734,28 +823,47 @@ async function loadWeekData() {
 
         items = [];
         carouselIndices = {};
+
         for (let i = 0; i < 7; i++) {
             const date = new Date(activeStartDate);
             date.setDate(date.getDate() + i);
             const dateString = formatLocalDate(date);
-            const slot = (slots || []).find(row => row.scheduled_date === dateString);
+            const daySlots = (slots || [])
+                .filter(row => row.scheduled_date === dateString)
+                .sort((a, b) => (a.slot_order || 1) - (b.slot_order || 1));
 
-            if (!slot) {
-                items.push({ id: `empty-${dateString}`, date, status: 'empty', caption: 'Content is still being prepared.', assets: [], isEmpty: true });
+            if (!daySlots.length) {
+                items.push({
+                    id: `empty-${dateString}`,
+                    date,
+                    status: 'empty',
+                    caption: 'Content is still being prepared.',
+                    assets: [],
+                    isEmpty: true
+                });
                 continue;
             }
 
-            const versions = slot.post_versions || [];
-            const latest = [...versions].sort((a, b) => b.version_number - a.version_number)[0];
-            carouselIndices[slot.id] = 0;
-            items.push({
-                id: slot.id,
-                version_id: latest?.id || null,
-                date,
-                status: slot.current_status || 'pending',
-                caption: latest?.caption || '',
-                assets: (latest?.media_assets || []).sort((a, b) => a.order_index - b.order_index),
-                isEmpty: false
+            daySlots.forEach((slot, index) => {
+                const versions = slot.post_versions || [];
+                const latest = [...versions].sort((a, b) => b.version_number - a.version_number)[0];
+                carouselIndices[slot.id] = 0;
+                const clientNotes = (latest?.comments || [])
+                    .filter(comment => comment.author_role === 'client')
+                    .sort((a, b) => String(a.created_at || '').localeCompare(String(b.created_at || '')));
+
+                items.push({
+                    id: slot.id,
+                    version_id: latest?.id || null,
+                    date: new Date(date),
+                    postNumber: index + 1,
+                    postCount: daySlots.length,
+                    status: slot.current_status || 'pending',
+                    caption: latest?.caption || '',
+                    assets: (latest?.media_assets || []).sort((a, b) => a.order_index - b.order_index),
+                    lastNote: clientNotes.length ? clientNotes[clientNotes.length - 1].content : '',
+                    isEmpty: false
+                });
             });
         }
 
@@ -815,20 +923,37 @@ function renderCards() {
             mediaHTML = '<div style="height:100%;width:100%;display:flex;align-items:center;justify-content:center;background:#f8fafc;color:#94a3b8;">Caption-only post</div>';
         }
 
-        const status = item.status === 'pending_review' ? 'pending' : item.status;
+        const status = isAwaitingReview(item) ? 'pending' : item.status;
         const card = document.createElement('article');
-        card.className = `post-card ${item.isEmpty ? 'is-placeholder' : ''}`;
+        card.className = `post-card ${item.isEmpty ? 'is-placeholder' : `is-${status}`}`;
+        const badgeRow = `<div class="badge-row"><span class="day-badge">${dateText}${item.postCount > 1 ? ` · POST ${item.postNumber} OF ${item.postCount}` : ''}</span><span class="type-badge">${item.isEmpty ? 'SCHEDULED' : (multiple ? 'CAROUSEL' : (item.assets[0]?.media_type === 'video' ? 'VIDEO' : 'POST'))}</span></div>`;
+
+        if (item.isEmpty) {
+            card.innerHTML = `
+                <div class="media-box">${mediaHTML}</div>
+                <div class="card-details">${badgeRow}<p class="placeholder-note">Content for this day is still being prepared.</p></div>`;
+            grid.appendChild(card);
+            return;
+        }
+
+        const canAct = Boolean(item.version_id);
+        const approveButton = status === 'approved'
+            ? `<button class="btn btn-approved" disabled>✓ Approved</button>`
+            : `<button class="btn btn-primary" ${canAct ? '' : 'disabled'} onclick="updateStatus('${item.id}','${item.version_id}','approved')">✓ Approve</button>`;
+        const editsLabel = status === 'rejected' ? 'Add More Edits' : 'Request Edits';
+
         card.innerHTML = `
             <div class="card-loader hidden" id="loader-${item.id}"><div class="spinner"></div></div>
-            <div class="media-box" ${!item.isEmpty && item.assets.length ? `onclick="goFullscreen('${item.id}')" title="Tap to view full screen"` : ''}>
+            <div class="media-box" ${item.assets.length ? `onclick="goFullscreen('${item.id}')" title="Tap to view full screen"` : ''}>
                 ${mediaHTML}
-                ${!item.isEmpty && item.assets.length ? `<div class="media-actions"><button id="dl-btn-${item.id}" class="action-icon-btn" title="Download media" onclick="event.stopPropagation();handleDownload('${item.id}')">${ICON_DL}</button><button class="action-icon-btn" title="View full screen" onclick="event.stopPropagation();goFullscreen('${item.id}')">⛶</button></div>` : ''}
+                ${item.assets.length ? `<div class="media-actions"><button id="dl-btn-${item.id}" class="action-icon-btn" title="Download media" onclick="event.stopPropagation();handleDownload('${item.id}')">${ICON_DL}</button><button class="action-icon-btn" title="View full screen" onclick="event.stopPropagation();goFullscreen('${item.id}')">⛶</button></div>` : ''}
             </div>
             <div class="card-details">
-                <div class="badge-row"><span class="day-badge">${dateText}</span><span class="type-badge">${item.isEmpty ? 'SCHEDULED' : (multiple ? 'CAROUSEL' : (item.assets[0]?.media_type === 'video' ? 'VIDEO' : 'POST'))}</span></div>
-                <div class="caption-container"><p class="caption" id="caption-${item.id}">${escapeHTML(item.caption)}</p>${!item.isEmpty ? `<div class="caption-controls"><button class="icon-link" title="Expand caption" onclick="toggleCaption('${item.id}')">${ICON_EXPAND}</button><button class="icon-link" title="Copy caption" onclick="copyCaption('${item.id}')">${ICON_COPY}</button></div>` : ''}</div>
-                <div class="action-group"><button class="btn btn-primary" ${item.isEmpty || !item.version_id ? 'disabled' : ''} onclick="updateStatus('${item.id}','${item.version_id}','approved')">Approve</button><button class="btn btn-danger-light" ${item.isEmpty || !item.version_id ? 'disabled' : ''} onclick="rejectFlow('${item.id}','${item.version_id}')">Request Edits</button></div>
-                <div class="status-pill st-${status}">${escapeHTML(item.status.replace('_', ' '))}</div>
+                ${badgeRow}
+                <div class="caption-container"><p class="caption" id="caption-${item.id}" onclick="toggleCaption('${item.id}')" title="Tap to expand">${escapeHTML(item.caption)}</p><div class="caption-controls"><button class="icon-link" title="Expand caption" onclick="toggleCaption('${item.id}')">${ICON_EXPAND}</button><button class="icon-link" title="Copy caption" onclick="copyCaption('${item.id}')">${ICON_COPY}</button></div></div>
+                ${status === 'rejected' && item.lastNote ? `<div class="rejection-note"><strong>Your edit request:</strong> ${escapeHTML(item.lastNote)}</div>` : ''}
+                <div class="status-pill st-${status}">${STATUS_LABELS[status] || escapeHTML(String(item.status).replaceAll('_', ' '))}</div>
+                <div class="action-group">${approveButton}<button class="btn btn-danger-light" ${canAct ? '' : 'disabled'} onclick="rejectFlow('${item.id}','${item.version_id}')">${editsLabel}</button></div>
             </div>`;
         grid.appendChild(card);
     });
@@ -913,38 +1038,64 @@ async function updateStatus(slotId, versionId, status, comment = '') {
     }
 }
 
-async function bulkApprove() {
-    const realItems = items.filter(item => !item.isEmpty && item.version_id);
-    if (!realItems.length) return showNotice('There is no content to approve.');
-    showNotice('Approving the week...');
+function awaitingItems() {
+    return items.filter(item => !item.isEmpty && item.version_id && isAwaitingReview(item));
+}
+
+function plural(count, word) {
+    return `${count} ${word}${count === 1 ? '' : 's'}`;
+}
+
+function bulkApprove() {
+    const targets = awaitingItems();
+    if (!targets.length) return showNotice('Nothing is waiting for your review this week.');
+    const body = document.getElementById('screen-body');
+    body.innerHTML = `<p style="font-size:.9rem;margin-bottom:16px;">This approves the <strong>${plural(targets.length, 'post')}</strong> still waiting for your review. Posts you have already approved or sent back for edits stay as they are.</p><button id="confirm-week-btn" class="btn btn-primary" style="width:100%;" onclick="submitBulkApprove()">✓ Approve ${plural(targets.length, 'Post')}</button>`;
+    openScreen('Approve the Week?');
+}
+
+async function submitBulkApprove() {
+    const targets = awaitingItems();
+    const button = document.getElementById('confirm-week-btn');
+    if (button) { button.disabled = true; button.textContent = 'Approving...'; }
     try {
-        for (const item of realItems) {
+        for (const item of targets) {
             const { error: slotError } = await db.from('post_slots').update({ current_status: 'approved' }).eq('id', item.id);
             if (slotError) throw slotError;
             const { error: versionError } = await db.from('post_versions').update({ is_approved: true }).eq('id', item.version_id);
             if (versionError) throw versionError;
         }
-        const { error } = await db.from('weekly_approvals').upsert({ brand_id: currentBrand.id, week_start_date: formatLocalDate(activeStartDate), status: 'approved' }, { onConflict: 'brand_id,week_start_date' });
-        if (error) throw error;
-        showNotice('The full week has been approved.');
+        const stillRejected = items.some(item => !item.isEmpty && item.status === 'rejected');
+        if (!stillRejected) {
+            const { error } = await db.from('weekly_approvals').upsert({ brand_id: currentBrand.id, week_start_date: formatLocalDate(activeStartDate), status: 'approved' }, { onConflict: 'brand_id,week_start_date' });
+            if (error) throw error;
+        }
+        closeScreen();
+        showNotice(stillRejected ? `${plural(targets.length, 'post')} approved. Posts with edit requests are unchanged.` : 'The full week has been approved.');
         await loadWeekData();
     } catch (error) {
         showNotice(`Week approval failed: ${error.message}`);
+        if (button) { button.disabled = false; button.textContent = 'Try Again'; }
     }
 }
 
 function bulkReject() {
+    const targets = awaitingItems();
+    if (!targets.length) return showNotice('Nothing is waiting for your review this week. Use the message box below for general notes.');
     const body = document.getElementById('screen-body');
-    body.innerHTML = `<p style="font-size:.9rem;margin-bottom:16px;">Describe the changes required for the week.</p><textarea id="modal-week-reason" class="feedback-input" rows="4" style="margin-top:0;" placeholder="Write the changes here..."></textarea><button class="btn btn-accent" style="width:100%;" onclick="submitBulkReject()">Send Week Feedback</button>`;
+    body.innerHTML = `<p style="font-size:.9rem;margin-bottom:16px;">Your note is sent for the <strong>${plural(targets.length, 'post')}</strong> still waiting for your review. Posts you have already approved stay approved.</p><textarea id="modal-week-reason" class="feedback-input" rows="4" style="margin-top:0;" placeholder="Write the changes here..."></textarea><button id="confirm-week-btn" class="btn btn-accent" style="width:100%;" onclick="submitBulkReject()">Send Edits for ${plural(targets.length, 'Post')}</button>`;
     openScreen('Request Week Edits');
+    document.getElementById('modal-week-reason').focus();
 }
 
 async function submitBulkReject() {
     const reason = document.getElementById('modal-week-reason').value.trim();
     if (!reason) return showNotice('Please write the changes required.');
-    const realItems = items.filter(item => !item.isEmpty && item.version_id);
+    const targets = awaitingItems();
+    const button = document.getElementById('confirm-week-btn');
+    if (button) { button.disabled = true; button.textContent = 'Sending...'; }
     try {
-        for (const item of realItems) {
+        for (const item of targets) {
             const { error: slotError } = await db.from('post_slots').update({ current_status: 'rejected' }).eq('id', item.id);
             if (slotError) throw slotError;
             const { error: versionError } = await db.from('post_versions').update({ is_approved: false }).eq('id', item.version_id);
@@ -959,6 +1110,7 @@ async function submitBulkReject() {
         await loadWeekData();
     } catch (error) {
         showNotice(`Feedback failed: ${error.message}`);
+        if (button) { button.disabled = false; button.textContent = 'Try Again'; }
     }
 }
 
@@ -966,6 +1118,7 @@ function rejectFlow(slotId, versionId) {
     const body = document.getElementById('screen-body');
     body.innerHTML = `<p style="font-size:.9rem;margin-bottom:16px;">What edits are needed for this post?</p><textarea id="modal-reject-reason" class="feedback-input" rows="4" style="margin-top:0;" placeholder="Add clear edit instructions..."></textarea><button class="btn btn-accent" style="width:100%;" onclick="submitReject('${slotId}','${versionId}')">Submit Feedback</button>`;
     openScreen('Request Edits');
+    document.getElementById('modal-reject-reason').focus();
 }
 
 async function submitReject(slotId, versionId) {
@@ -1000,7 +1153,7 @@ function copyCaption(id) {
     navigator.clipboard.writeText(text).then(() => showNotice('Caption copied.')).catch(() => showNotice('Copy failed.'));
 }
 function toggleCaption(id) { document.getElementById(`caption-${id}`)?.classList.toggle('expanded'); }
-function showNotice(message) { const notice = document.getElementById('notice'); notice.textContent = message; clearTimeout(showNotice.timer); showNotice.timer = setTimeout(() => notice.textContent = '', 4000); }
+function showNotice(message) { const notice = document.getElementById('notice'); notice.textContent = message; notice.classList.add('show'); clearTimeout(showNotice.timer); showNotice.timer = setTimeout(() => notice.classList.remove('show'), 4000); }
 function openScreen(title) { document.getElementById('screen-title').textContent = title; document.getElementById('screen').classList.remove('hidden'); }
 function closeScreen() { document.getElementById('screen').classList.add('hidden'); }
 async function closeMediaViewer() {
@@ -1030,7 +1183,7 @@ function updateProgress() {
 function viewAllCaptions() {
     const body = document.getElementById('screen-body');
     const real = items.filter(item => !item.isEmpty);
-    body.innerHTML = real.length ? real.map(item => `<div style="padding:16px;background:#f1f5f9;margin-bottom:12px;border-radius:12px;"><div style="font-weight:800;font-size:.7rem;color:var(--brand-blue);margin-bottom:5px;">${escapeHTML(item.date.toDateString())}</div><p style="font-size:.85rem;white-space:pre-wrap;color:#334155;">${escapeHTML(item.caption)}</p></div>`).join('') : '<p>No captions available.</p>';
+    body.innerHTML = real.length ? real.map(item => `<div style="padding:16px;background:#f1f5f9;margin-bottom:12px;border-radius:12px;"><div style="font-weight:800;font-size:.7rem;color:var(--brand-blue);margin-bottom:5px;">${escapeHTML(item.date.toDateString())}${item.postCount > 1 ? ` · Post ${item.postNumber} of ${item.postCount}` : ''}</div><p style="font-size:.85rem;white-space:pre-wrap;color:#334155;">${escapeHTML(item.caption)}</p></div>`).join('') : '<p>No captions available.</p>';
     openScreen('Weekly Captions');
 }
 
@@ -1052,8 +1205,11 @@ async function goFullscreen(id) {
 }
 
 document.addEventListener('keydown', event => {
-    if (event.key === 'Escape' && !document.getElementById('media-viewer').classList.contains('hidden')) {
+    if (event.key !== 'Escape') return;
+    if (!document.getElementById('media-viewer').classList.contains('hidden')) {
         closeMediaViewer();
+    } else if (!document.getElementById('screen').classList.contains('hidden')) {
+        closeScreen();
     }
 });
 document.addEventListener('fullscreenchange', () => {
@@ -1063,5 +1219,6 @@ document.addEventListener('fullscreenchange', () => {
 });
 document.addEventListener('DOMContentLoaded', init);
 </script>
+
 </body>
 </html>

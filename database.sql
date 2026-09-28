@@ -1,6 +1,7 @@
 -- ============================================================
 -- SAFARLY CONTENT APPROVAL PORTAL
 -- Run once in: Supabase Dashboard -> SQL Editor -> New query
+-- Safe to re-run: every statement checks before creating.
 -- ============================================================
 
 begin;
@@ -17,21 +18,24 @@ create table if not exists public.brands (
     tagline text,
     logo_url text,
     primary_color text not null default '#162F40',
+    secondary_color text not null default '#B97A2F',
     accent_color text not null default '#DEA253',
+    registration_number text,
+    active boolean not null default true,
     created_at timestamptz not null default now(),
     updated_at timestamptz not null default now()
 );
 
+-- One row per post. A day can hold several posts, numbered by slot_order.
 create table if not exists public.post_slots (
     id uuid primary key default gen_random_uuid(),
     brand_id uuid not null references public.brands(id) on delete cascade,
     scheduled_date date not null,
-    current_version_id uuid,
-    current_status text not null default 'drafting'
-        check (current_status in ('drafting','pending_review','approved','rejected')),
+    slot_order integer not null default 1,
+    current_status text not null default 'pending'
+        check (current_status in ('drafting','pending','pending_review','approved','rejected')),
     created_at timestamptz not null default now(),
-    updated_at timestamptz not null default now(),
-    unique (brand_id, scheduled_date)
+    updated_at timestamptz not null default now()
 );
 
 create table if not exists public.post_versions (
@@ -39,25 +43,10 @@ create table if not exists public.post_versions (
     slot_id uuid not null references public.post_slots(id) on delete cascade,
     version_number integer not null default 1,
     caption text not null default '',
-    post_type text not null default 'single'
-        check (post_type in ('single','carousel','video','story','caption_only')),
+    is_approved boolean,
     created_at timestamptz not null default now(),
     unique (slot_id, version_number)
 );
-
--- Add the circular reference only after both tables exist.
-do $$
-begin
-    if not exists (
-        select 1 from pg_constraint where conname = 'post_slots_current_version_id_fkey'
-    ) then
-        alter table public.post_slots
-            add constraint post_slots_current_version_id_fkey
-            foreign key (current_version_id)
-            references public.post_versions(id)
-            on delete set null;
-    end if;
-end $$;
 
 create table if not exists public.media_assets (
     id uuid primary key default gen_random_uuid(),
@@ -66,17 +55,16 @@ create table if not exists public.media_assets (
     storage_path text,
     media_type text not null default 'image'
         check (media_type in ('image','video')),
-    sort_order integer not null default 0,
-    original_name text,
+    order_index integer not null default 0,
     created_at timestamptz not null default now()
 );
 
 create table if not exists public.comments (
     id uuid primary key default gen_random_uuid(),
     version_id uuid not null references public.post_versions(id) on delete cascade,
-    author_type text not null default 'client'
-        check (author_type in ('client','admin')),
-    comment text not null,
+    author_role text not null default 'client'
+        check (author_role in ('client','admin')),
+    content text not null,
     created_at timestamptz not null default now()
 );
 
@@ -85,8 +73,7 @@ create table if not exists public.weekly_approvals (
     brand_id uuid not null references public.brands(id) on delete cascade,
     week_start_date date not null,
     status text not null default 'drafting'
-        check (status in ('drafting','pending_review','approved','rejected')),
-    note text,
+        check (status in ('drafting','pending','pending_review','approved','rejected')),
     created_at timestamptz not null default now(),
     updated_at timestamptz not null default now(),
     unique (brand_id, week_start_date)
@@ -96,10 +83,12 @@ create table if not exists public.feedback_requests (
     id uuid primary key default gen_random_uuid(),
     brand_id uuid not null references public.brands(id) on delete cascade,
     week_start_date date not null,
-    category text not null default 'General note',
+    request_type text not null default 'note'
+        check (request_type in ('note','call_requested')),
     message text not null,
     status text not null default 'open'
         check (status in ('open','resolved')),
+    resolved_at timestamptz,
     created_at timestamptz not null default now(),
     updated_at timestamptz not null default now()
 );
@@ -108,11 +97,13 @@ create table if not exists public.feedback_requests (
 -- Helpful indexes
 -- ------------------------------------------------------------
 create index if not exists idx_post_slots_brand_date
-    on public.post_slots (brand_id, scheduled_date);
+    on public.post_slots (brand_id, scheduled_date, slot_order);
 create index if not exists idx_post_versions_slot
     on public.post_versions (slot_id, version_number desc);
 create index if not exists idx_media_assets_version
-    on public.media_assets (version_id, sort_order);
+    on public.media_assets (version_id, order_index);
+create index if not exists idx_comments_version
+    on public.comments (version_id, created_at);
 create index if not exists idx_feedback_brand_week
     on public.feedback_requests (brand_id, week_start_date, created_at desc);
 
@@ -122,6 +113,7 @@ create index if not exists idx_feedback_brand_week
 create or replace function public.set_updated_at()
 returns trigger
 language plpgsql
+set search_path = ''
 as $$
 begin
     new.updated_at = now();
@@ -150,10 +142,10 @@ before update on public.feedback_requests
 for each row execute function public.set_updated_at();
 
 -- ------------------------------------------------------------
--- Seed the Safarly brand
+-- Seed the Safarly brand (the admin page uses this fixed id)
 -- ------------------------------------------------------------
 insert into public.brands (
-    id, slug, name, tagline, primary_color, accent_color
+    id, slug, name, tagline, primary_color, secondary_color, accent_color
 )
 values (
     '6e80a75c-2a13-4e53-8f1b-52cd47f4d481',
@@ -161,12 +153,14 @@ values (
     'Safarly Travels',
     'Travel made meaningful',
     '#162F40',
+    '#B97A2F',
     '#DEA253'
 )
 on conflict (slug) do update set
     name = excluded.name,
     tagline = excluded.tagline,
     primary_color = excluded.primary_color,
+    secondary_color = excluded.secondary_color,
     accent_color = excluded.accent_color;
 
 -- ------------------------------------------------------------
@@ -190,17 +184,16 @@ grant select, insert, update, delete on public.weekly_approvals to anon, authent
 grant select, insert, update, delete on public.feedback_requests to anon, authenticated;
 
 -- ------------------------------------------------------------
--- Public media bucket (100 MB per file)
+-- Public media bucket (100 MB per file). No MIME restriction so
+-- pasted images from any app upload; the admin page still checks
+-- that each file is an image or video.
 -- ------------------------------------------------------------
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
-values ('media', 'media', true, 104857600, array[
-    'image/jpeg','image/png','image/webp','image/gif','image/heic','image/heif',
-    'video/mp4','video/quicktime','video/webm','video/x-m4v'
-])
+values ('media', 'media', true, 104857600, null)
 on conflict (id) do update set
     public = true,
     file_size_limit = 104857600,
-    allowed_mime_types = excluded.allowed_mime_types;
+    allowed_mime_types = null;
 
 -- Remove policies with the same names so this script can be rerun.
 drop policy if exists "Safarly public media read" on storage.objects;
@@ -230,3 +223,6 @@ to anon, authenticated
 using (bucket_id = 'media');
 
 commit;
+
+-- Quick check: should list the Safarly brand.
+select id, slug, name from public.brands;
